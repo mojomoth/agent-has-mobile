@@ -24,6 +24,7 @@ EXTERNAL = os.getenv("MOBILE_SERIAL")
 SERIAL = EXTERNAL or f"emulator-{PORT}"
 EMULATOR = SDK / "emulator/emulator"
 INPUT = ROOT / "input/bin/python"
+HELPER = Path(__file__).resolve().with_name("android_helper.py")
 ADB = SDK / "platform-tools/adb"
 if not ADB.exists():
     ADB = shutil.which("adb") or "adb"
@@ -116,7 +117,19 @@ def start(headless=False, timeout=None):
 def screenshot(path):
     if Path(path).suffix.lower() != ".png":
         raise ValueError("Use a .png destination.")
-    data = adb("exec-out", "screencap", "-p")
+    deadline = time.monotonic() + (15 if accelerated() or EXTERNAL else 120)
+    while True:
+        data = adb("exec-out", "screencap", "-p")
+        if not INPUT.exists():
+            break
+        result = sp.run([INPUT, HELPER, "screen"], input=data, check=False, timeout=15)
+        if result.returncode == 0:
+            break
+        if result.returncode != 2:
+            raise RuntimeError("Could not validate the captured image.")
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Screen stayed blank. Check ./phone ui or capture restrictions.")
+        time.sleep(2)
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
         raise RuntimeError("Incomplete screenshot. Check the device and retry.")
     target = Path(path).expanduser().absolute()
@@ -260,8 +273,7 @@ def main():
         if args.helper or not args.text.isascii() or not args.text.isprintable() or "%s" in args.text:
             if not INPUT.exists():
                 raise RuntimeError("Run ./install.sh to set up Unicode input.")
-            script = Path(__file__).resolve().with_name("helper_input.py")
-            return sp.run([INPUT, script], input=args.text.encode(), timeout=180, check=False).returncode
+            return sp.run([INPUT, HELPER, "type"], input=args.text.encode(), timeout=180, check=False).returncode
         shell("input", "text", args.text.replace(" ", "%s"))
 
 

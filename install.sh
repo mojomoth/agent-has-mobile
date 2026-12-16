@@ -15,7 +15,7 @@ fi
 umask 077
 mkdir -p "$root/bin" "$HOME/.local/bin"
 install -m 700 phone "$root/bin/phone"
-install -m 600 helper_input.py "$root/bin/helper_input.py"
+install -m 600 android_helper.py "$root/bin/android_helper.py"
 # Keep an unrelated command with the same name untouched.
 link="$HOME/.local/bin/phone"
 if [[ ! -e $link && ! -L $link ]]; then

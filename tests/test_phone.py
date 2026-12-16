@@ -3,7 +3,7 @@ import runpy
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 with patch.dict(os.environ, {"MOBILE_SERIAL": "", "MOBILE_PORT": "5580"}):
     phone = runpy.run_path("phone")["main"].__globals__
@@ -52,6 +52,17 @@ class PhoneTests(unittest.TestCase):
     def test_ambiguous_tap(self):
         with patch.dict(phone, ui=lambda: [("[0,0][1,1]", "OK"), ("[2,2][3,3]", "OK")]):
             self.assertRaisesRegex(ValueError, "2 matches", phone["tap"], ["OK"])
+
+    def test_blank_transition_is_not_delivered(self):
+        frame = Path("docs/network.png").read_bytes()
+        captures = iter([b"first frame", frame])
+        with tempfile.TemporaryDirectory() as tmp, patch("time.sleep"), patch("subprocess.run") as check:
+            output = Path(tmp) / "result.png"
+            check.side_effect = [Mock(returncode=2), Mock(returncode=0)]
+            with patch.dict(phone, INPUT=Path("phone"), adb=lambda *a: next(captures)):
+                phone["screenshot"](output)
+            self.assertEqual(output.read_bytes(), frame)
+            self.assertEqual(check.call_count, 2)
 
     def test_bad_capture_keeps_previous_file(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(phone, adb=lambda *a: b"truncated"):

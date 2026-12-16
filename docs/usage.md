@@ -24,7 +24,7 @@ Use `~/.local/share/agent-has-mobile/bin/phone` anywhere, `phone` if the new lin
 | `phone stop` | Shut down, preserving apps and data |
 | `phone start --headless` | Start without a desktop window |
 
-Actions restart a stopped managed device. Inspect the final PNG before attaching it. Keep sensitive data out of screenshots. Use a test account and a universal or x86_64-compatible APK. The default image has no Play Store. Some apps require physical hardware or block screenshots.
+Actions restart a stopped managed device. The installed phone retries blank frames during transitions and reports an error if the display stays blank. Inspect the final PNG before attaching it. Keep sensitive data out of screenshots. Use a test account and a universal or x86_64-compatible APK. The default image has no Play Store. Some apps require physical hardware or block screenshots.
 
 ## Troubleshooting
 

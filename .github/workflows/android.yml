@@ -68,6 +68,8 @@ jobs:
           ./phone settings
           "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
           ./phone shot
+          ./phone ui | tee /tmp/settings-ui
+          grep -q "Network & internet" /tmp/settings-ui
           file phone.png | grep 'PNG image data'
       - if: always()
         run: tail -100 ~/.local/share/agent-has-mobile/emulator.log

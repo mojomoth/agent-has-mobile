@@ -58,5 +58,5 @@ showDeviceFrame=no
 CONFIG
 fi
 python3 -m venv "$root/input"
-"$root/input/bin/python" -m pip install --disable-pip-version-check -q 'uiautomator2==3.7.0'
+"$root/input/bin/python" -m pip install --disable-pip-version-check -q 'uiautomator2==3.7.0' Pillow
 "$(dirname "$0")/phone" doctor
