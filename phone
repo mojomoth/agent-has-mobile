@@ -35,7 +35,8 @@ def adb(*args, timeout=None, check=True):
         timeout = 30 if EXTERNAL or accelerated() else 180
     result = sp.run([ADB, "-s", SERIAL, *args], check=False, capture_output=True, timeout=timeout)
     if check and result.returncode:
-        raise RuntimeError((result.stderr or result.stdout).decode(errors="replace").strip())
+        message = (result.stderr or result.stdout).decode(errors="replace").strip()
+        raise RuntimeError(message or f"adb {args[0]} exited with code {result.returncode}")
     return result.stdout
 
 
@@ -147,15 +148,16 @@ def ui():
     try:
         # During transitions uiautomator can exit 0 without writing any XML.
         for attempt in range(3):
-            message = shell("uiautomator", "dump", path)
-            data = adb("exec-out", "cat", path)
+            message = ""
             try:
+                message = shell("uiautomator", "dump", path)
+                data = adb("exec-out", "cat", path)
                 root = ET.fromstring(data)
                 break
-            except ET.ParseError as exc:
+            except (RuntimeError, ET.ParseError, sp.TimeoutExpired) as exc:
                 if attempt == 2:
-                    raise RuntimeError(f"UI unavailable ({message}). Try ./phone shot.") from exc
-                time.sleep(1)
+                    raise RuntimeError(f"UI dump failed ({message or exc}). Try ./phone shot.") from exc
+                time.sleep(2 ** (attempt + 1))
     finally:
         shell("rm", "-f", path)
     for node in root.iter("node"):

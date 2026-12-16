@@ -34,6 +34,12 @@ class PhoneTests(unittest.TestCase):
         with patch.dict(phone, shell=lambda *a: "", adb=lambda *a: next(dumps)), patch("time.sleep"):
             self.assertEqual(list(phone["ui"]()), [])
 
+    def test_retry_when_android_dump_process_exits(self):
+        shell = Mock(side_effect=[RuntimeError("adb shell exited with code 1"), "dumped", "removed"])
+        with patch.dict(phone, shell=shell, adb=lambda *a: b"<hierarchy/>"), patch("time.sleep"):
+            self.assertEqual(list(phone["ui"]()), [])
+            self.assertEqual(shell.call_count, 3)
+
     def test_slow_launch_waits_for_the_requested_window(self):
         replies = iter(["Status: timeout\nActivity: com.example/.Main",
                         "mCurrentFocus=Window{abc u0 other.com.example/.Main}",

@@ -69,13 +69,17 @@ jobs:
           cp "$HOME/.local/share/agent-has-mobile/ready.png" phone.png
           ./phone ui | tee /tmp/settings-ui
           grep -q "Network & internet" /tmp/settings-ui
+          ./phone shot settings.png
           file phone.png | grep 'PNG image data'
       - if: always()
         run: tail -100 ~/.local/share/agent-has-mobile/emulator.log
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
         with:
           name: software-screen
-          path: phone.png
+          path: |
+            phone.png
+            settings.png
           retention-days: 3
   minimal:
     if: github.event_name == 'workflow_dispatch'
