@@ -65,10 +65,16 @@ jobs:
           trap './phone stop' EXIT
           ./phone start
           ./phone settings
+          "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
           ./phone shot
           file phone.png | grep 'PNG image data'
-      - if: failure()
+      - if: always()
         run: tail -100 ~/.local/share/agent-has-mobile/emulator.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: software-screen
+          path: phone.png
+          retention-days: 3
   minimal:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04

@@ -29,7 +29,9 @@ if not ADB.exists():
     ADB = shutil.which("adb") or "adb"
 
 
-def adb(*args, timeout=30, check=True):
+def adb(*args, timeout=None, check=True):
+    if timeout is None:
+        timeout = 30 if EXTERNAL or accelerated() else 180
     result = sp.run([ADB, "-s", SERIAL, *args], check=False, capture_output=True, timeout=timeout)
     if check and result.returncode:
         raise RuntimeError((result.stderr or result.stdout).decode(errors="replace").strip())
@@ -163,6 +165,13 @@ def tap(target):
     shell("input", "tap", x, y)
 
 
+def launch(*intent):
+    status = shell("am", "start", "-W", *intent)
+    if "Status: ok" not in status:
+        raise RuntimeError(f"Android could not start activity. {status}")
+    print(status)
+
+
 def parse():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -222,12 +231,9 @@ def main():
         component = activity.splitlines()[-1] if activity else ""
         if not component.startswith(args.package + "/"):
             raise RuntimeError(f"No launcher activity for {args.package}. {activity}")
-        status = shell("am", "start", "-W", *launcher, "-n", component)
-        if "Status: ok" not in status:
-            raise RuntimeError(f"Could not launch {args.package}. {status}")
-        print(status)
+        launch(*launcher, "-n", component)
     elif cmd == "settings":
-        print(shell("am", "start", "-W", "-a", "android.settings.SETTINGS"))
+        launch("-a", "android.settings.SETTINGS")
     elif cmd == "tap":
         tap(args.target)
     elif cmd == "swipe":
