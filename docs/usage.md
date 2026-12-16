@@ -1,6 +1,6 @@
 # Agent reference
 
-Run `./install.sh` as the agent account from the repository. On Ubuntu 24.04 it installs system packages through apt with root or passwordless sudo, downloads Android 14 and ADB, prepares Unicode input, installs the local phone command and registers instructions under `~/.agents/skills/agent-has-mobile`. It accepts licenses for the required SDK packages. A desktop window uses the current display or private Xvfb. The installer boots the device, checks a PNG at `~/.local/share/agent-has-mobile/ready.png` and leaves it running.
+Run `./install.sh` as the agent account from the repository. On Ubuntu 24.04 it installs system packages through apt with root or passwordless sudo, downloads Android 14 and ADB, prepares Unicode input, installs the local phone command and registers instructions under `~/.agents/skills/agent-has-mobile`. It accepts licenses for the required SDK packages. A desktop window uses the current display or private Xvfb. The installer boots the device, opens Settings on a newly created phone, checks a PNG at `~/.local/share/agent-has-mobile/ready.png` and leaves it running.
 
 Use a persistent x86_64 Linux shell with outbound HTTPS. Budget 2 vCPUs, 6 GB RAM and 15 GB free disk to start. Without package privileges, the host must already provide the dependencies listed in [setup.sh](../setup.sh). For interactive SDK license review, run `./setup.sh --deps` before installation.
 
@@ -28,7 +28,7 @@ Actions restart a stopped managed device. The installed phone retries blank fram
 
 ## Troubleshooting
 
-- Check `~/.local/share/agent-has-mobile/emulator.log` if boot fails. For a stale desktop display, run `env -u DISPLAY phone start`. For slow hosts, try `phone start --timeout 1800`.
+- Check `~/.local/share/agent-has-mobile/emulator.log` if boot fails. For a stale desktop display, run `env -u DISPLAY phone start`. For slow hosts, try `phone start --timeout 2400`.
 - Keep the same environment across calls. Optional overrides include `MOBILE_HOME` (private data), `MOBILE_SDK` (SDK), `MOBILE_API` (default 34) and `MOBILE_PORT` (even console port, default 5580). Use absolute paths.
 - For an existing authorized device with ADB, skip the managed installer and set `MOBILE_SERIAL` to the exact serial. Basic commands work with Python 3.9+ and ADB. Keep ADB ports private.
 - The agent handles natural language directly. Older standalone model commands are retired. From a previous version, update the checkout and rerun `./install.sh`. The managed phone retains its data.

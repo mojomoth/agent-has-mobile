@@ -7,6 +7,10 @@ if [[ -n ${MOBILE_SERIAL:-} ]]; then
     echo 'Unset MOBILE_SERIAL to install a managed phone.' >&2
     exit 1
 fi
+fresh=false
+if [[ ! -f "$root/avd/agent_phone_${MOBILE_API:-34}.ini" ]]; then
+    fresh=true
+fi
 options=(--accept-licenses)
 if (( EUID == 0 )) || (command -v sudo >/dev/null && sudo -n true 2>/dev/null); then
     options+=(--deps)
@@ -28,5 +32,9 @@ if [[ ! -e "$skill/SKILL.md" ]] || [[ -f "$skill/.installed-by-agent-has-mobile"
     touch "$skill/.installed-by-agent-has-mobile"
 fi
 "$root/bin/phone" start
+# On a new guest the launcher may still be blank after Android reports boot completion.
+if $fresh; then
+    "$root/bin/phone" settings
+fi
 "$root/bin/phone" shot "$root/ready.png"
 echo "Android ready. Use $root/bin/phone from any directory."

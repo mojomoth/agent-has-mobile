@@ -54,7 +54,7 @@ jobs:
   software:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -65,9 +65,8 @@ jobs:
           export MOBILE_SDK="$ANDROID_HOME"
           ./install.sh
           trap './phone stop' EXIT
-          ./phone settings
           "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
-          ./phone shot
+          cp "$HOME/.local/share/agent-has-mobile/ready.png" phone.png
           ./phone ui | tee /tmp/settings-ui
           grep -q "Network & internet" /tmp/settings-ui
           file phone.png | grep 'PNG image data'

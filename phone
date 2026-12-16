@@ -84,7 +84,7 @@ def start(headless=False, timeout=None):
     if not EMULATOR.exists():
         raise RuntimeError("Run ./setup.sh first.")
     if timeout is None:
-        timeout = 300 if accelerated() else 1200
+        timeout = 300 if accelerated() else 1800
     log = ROOT / "emulator.log"
     process = None
     if not managed():
@@ -117,7 +117,7 @@ def start(headless=False, timeout=None):
 def screenshot(path):
     if Path(path).suffix.lower() != ".png":
         raise ValueError("Use a .png destination.")
-    deadline = time.monotonic() + (15 if accelerated() or EXTERNAL else 120)
+    deadline = time.monotonic() + (15 if accelerated() or EXTERNAL else 180)
     while True:
         data = adb("exec-out", "screencap", "-p")
         if not INPUT.exists():

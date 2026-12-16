@@ -42,7 +42,7 @@ name="agent_phone_${MOBILE_API:-34}"
 sdkmanager() { "$bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$@"; }
 if $accept; then
     echo "Installing Android emulator, platform-tools and $image"
-    (yes || true) | sdkmanager platform-tools emulator "$image" | tr '\r' '\n' | sed '/^\[/d'
+    (yes 2>/dev/null || true) | sdkmanager platform-tools emulator "$image" | tr '\r' '\n' | sed '/^\[/d'
 else
     sdkmanager platform-tools emulator "$image"
 fi
