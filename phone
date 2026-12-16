@@ -171,7 +171,10 @@ def parse():
     sub.add_parser("shot").add_argument("path", nargs="?", default="phone.png")
     sub.add_parser("install").add_argument("apk", type=Path)
     sub.add_parser("open").add_argument("package")
-    sub.add_parser("type").add_argument("text")
+    typing = sub.add_parser("type")
+    typing.add_argument("text")
+    typing.add_argument("--helper", action="store_true",
+                        help="Install/use the Artemis accessibility helper for Unicode")
     run = sub.add_parser("run", help="Delegate a natural language task to Artemis")
     run.add_argument("goal")
     run.add_argument("--timeout", type=int, default=300, help="Time limit in seconds")
@@ -229,8 +232,14 @@ def main():
     elif cmd in ("home", "back", "enter"):
         shell("input", "keyevent", "KEYCODE_" + cmd.upper())
     elif cmd == "type":
+        if args.helper:
+            if not ARTEMIS.exists():
+                raise RuntimeError("Run ./setup.sh --artemis to install the Unicode input client.")
+            script = Path(__file__).resolve().with_name("helper_input.py")
+            return sp.run([ARTEMIS.with_name("python"), script], input=args.text.encode(),
+                          cwd=ROOT / "artemis", timeout=60, check=False).returncode
         if not args.text.isascii() or not args.text.isprintable() or "%s" in args.text:
-            raise ValueError("adb input supports printable ASCII here, excluding literal %s.")
+            raise ValueError("Use type --helper for Unicode or literal %s.")
         shell("input", "text", args.text.replace(" ", "%s"))
     elif cmd == "run":
         if not ARTEMIS.exists():

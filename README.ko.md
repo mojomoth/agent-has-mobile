@@ -45,6 +45,7 @@ cd agent-has-mobile
 | `./phone tap 360 640` | 원본 PNG 기준 픽셀 좌표 탭 |
 | `./phone swipe 360 950 360 350` | 위로 밀어 아래 내용 보기 |
 | `./phone type 'hello world'` | 포커스된 입력란에 출력 가능한 ASCII 입력. 문자 그대로의 `%s`는 제외 |
+| `./phone type --helper '안녕하세요'` | Artemis 접근성 도우미로 한글 등 유니코드 입력 |
 | `./phone enter`, `./phone back`, `./phone home` | 엔터, 뒤로, 홈 |
 | `./phone shot result.png` | PNG 저장 후 절대 경로 출력. 기본 파일은 `phone.png` |
 
@@ -60,7 +61,9 @@ cd agent-has-mobile
 ./phone run '안드로이드 설정에서 배터리 화면을 열어 줘'
 ```
 
-선택한 기기에서 Artemis Flash를 실행한 뒤 `phone.png`를 저장합니다. 기본 제한 시간은 300초입니다. `./phone run --timeout 600 '설정 열어 줘'`처럼 조절할 수 있습니다. 실행 결과는 실제 화면으로 확인하세요.
+한글을 직접 입력할 때는 `--artemis` 설치 후 입력란을 탭하고 `./phone type --helper '안녕하세요'`를 실행하세요. 이 명령은 기기에 접근성 도우미를 설치하고 활성화하며 별도 API 키는 필요 없습니다.
+
+자연어 작업을 위임하면 선택한 기기에서 Artemis Flash를 실행한 뒤 `phone.png`를 저장합니다. 기본 제한 시간은 300초입니다. `./phone run --timeout 600 '설정 열어 줘'`처럼 조절할 수 있습니다. 실행 결과는 실제 화면으로 확인하세요.
 
 Artemis는 접근성 도우미를 설치하고 실행 기록을 보관할 수 있습니다. 모델 제공자에게 화면과 지시가 전송되고 비용이 발생할 수 있으므로 테스트 계정을 권장합니다. 민감한 화면이나 로그를 공유하지 마세요.
 

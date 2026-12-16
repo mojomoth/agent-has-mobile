@@ -47,6 +47,7 @@ Ask the agent to follow [SKILL.md](SKILL.md). It should inspect the UI, take an 
 | `./phone tap 360 640` | Tap using original PNG pixel coordinates |
 | `./phone swipe 360 950 360 350` | Scroll down |
 | `./phone type 'hello world'` | Enter printable ASCII into the focused field, excluding literal `%s` |
+| `./phone type --helper '안녕하세요'` | Append Unicode using the Artemis accessibility helper |
 | `./phone enter`, `./phone back`, `./phone home` | Send Android keys |
 | `./phone shot result.png` | Save a PNG and print its absolute path. Defaults to `phone.png` |
 
@@ -61,6 +62,8 @@ Use [Artemis](https://github.com/google/artemis/tree/351ca8422f7b5b54e80a9c1ce03
 ./phone start
 ./phone run '안드로이드 설정에서 배터리 화면을 열어 줘'
 ```
+
+For Unicode input alone, install with `--artemis`, tap an editable field, then run `./phone type --helper '안녕하세요'`. This installs and enables an accessibility service on the device and requires no API key.
 
 The wrapper passes the goal to Artemis Flash in standalone mode for the selected device. It saves `phone.png` even on a nonzero Artemis exit. Inspect the final image before claiming success. The default time limit is 300 seconds. Override with `./phone run --timeout 600 'Open Settings'`.
 

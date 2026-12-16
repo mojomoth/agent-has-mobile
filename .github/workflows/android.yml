@@ -45,6 +45,10 @@ jobs:
           python3 tests/model_fixture.py
           file phone.png | grep 'PNG image data'
           "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
+          ./phone tap 'Search settings'
+          ./phone type --helper '안드로이드'
+          ./phone ui | tee /tmp/search-ui
+          grep -q '안드로이드' /tmp/search-ui
   software:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
