@@ -2,13 +2,11 @@
 set -euo pipefail
 deps=false
 accept=false
-artemis=false
 for arg in "$@"; do
     case "$arg" in
         --deps) deps=true ;;
         --accept-licenses) accept=true ;;
-        --artemis) artemis=true ;;
-        *) echo 'Usage: ./setup.sh [--deps] [--accept-licenses] [--artemis]' >&2; exit 2 ;;
+        *) echo 'Usage: ./setup.sh [--deps] [--accept-licenses]' >&2; exit 2 ;;
     esac
 done
 if [[ $(uname -sm) != 'Linux x86_64' ]]; then
@@ -43,9 +41,8 @@ image="system-images;android-${MOBILE_API:-34};google_apis;x86_64"
 name="agent_phone_${MOBILE_API:-34}"
 sdkmanager() { "$bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$@"; }
 if $accept; then
-    (yes || true) | sdkmanager --licenses >/dev/null
     echo "Installing Android emulator, platform-tools and $image"
-    sdkmanager platform-tools emulator "$image" | tr '\r' '\n' | sed '/^\[/d'
+    (yes || true) | sdkmanager platform-tools emulator "$image" | tr '\r' '\n' | sed '/^\[/d'
 else
     sdkmanager platform-tools emulator "$image"
 fi
@@ -60,20 +57,6 @@ hw.lcd.density=320
 showDeviceFrame=no
 CONFIG
 fi
-if $artemis; then
-    rev=351ca8422f7b5b54e80a9c1ce03a222e02415b6b
-    dir="$root/artemis"
-    if ! command -v uv >/dev/null; then
-        python3 -m venv "$root/tools"
-        "$root/tools/bin/pip" install uv
-        export PATH="$root/tools/bin:$PATH"
-    fi
-    if [[ ! -d "$dir/.git" ]]; then
-        git init -q "$dir"
-        git -C "$dir" remote add origin https://github.com/google/artemis.git
-    fi
-    git -C "$dir" fetch --depth=1 origin "$rev"
-    git -C "$dir" checkout --detach "$rev"
-    (cd "$dir" && uv sync --frozen --no-dev --python 3.12)
-fi
+python3 -m venv "$root/input"
+"$root/input/bin/python" -m pip install --disable-pip-version-check -q 'uiautomator2==3.7.0'
 "$(dirname "$0")/phone" doctor

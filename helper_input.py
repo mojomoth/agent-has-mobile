@@ -1,13 +1,11 @@
-"""Run with the pinned Artemis environment. No LLM call is needed."""
+"""Enter Unicode in the focused field on the selected device."""
 import os
 import sys
 
-from artemis.clients.accessibility_client import AccessibilityClient
+import uiautomator2
 
-client = AccessibilityClient(os.environ["ANDROID_SERIAL"])
+device = uiautomator2.connect(os.environ["ANDROID_SERIAL"])
 try:
-    client.connect()
-    if not client.send_text(sys.stdin.read()):
-        sys.exit("Focus an editable field before typing.")
+    device.send_keys(sys.stdin.read())
 finally:
-    client.disconnect()
+    device.stop_uiautomator()

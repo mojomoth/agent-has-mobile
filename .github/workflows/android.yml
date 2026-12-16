@@ -14,7 +14,7 @@ jobs:
       - name: Enable KVM
         run: sudo setfacl -m "u:$USER:rw" /dev/kvm
       - name: Install isolated SDK and GUI
-        run: ./setup.sh --deps --accept-licenses
+        run: ./install.sh
       - name: Exercise desktop emulator and APK
         run: bash tests/smoke.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -27,7 +27,7 @@ jobs:
             app.png
             ~/.local/share/agent-has-mobile/emulator.log
           retention-days: 3
-  artemis:
+  prompts:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -36,19 +36,22 @@ jobs:
           persist-credentials: false
       - name: Enable KVM
         run: sudo setfacl -m "u:$USER:rw" /dev/kvm
-      - name: Run a Korean task with a local model fixture
+      - name: Verify an installed phone outside the checkout
         run: |
           export MOBILE_SDK="$ANDROID_HOME"
-          ./setup.sh --deps --accept-licenses --artemis
-          trap './phone stop' EXIT
-          ./phone start --headless
-          python3 tests/model_fixture.py
-          file phone.png | grep 'PNG image data'
-          "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
-          ./phone tap 'Search settings'
-          ./phone type --helper '안드로이드'
-          ./phone ui | tee /tmp/search-ui
-          grep -q '안드로이드' /tmp/search-ui
+          ./install.sh
+          cd "$RUNNER_TEMP"
+          export PATH="$HOME/.local/bin:$PATH"
+          trap 'phone stop' EXIT
+          test -s "$HOME/.agents/skills/agent-has-mobile/SKILL.md"
+          file "$HOME/.local/share/agent-has-mobile/ready.png" | grep 'PNG image data'
+          phone settings
+          phone tap 'Search settings'
+          phone type '안드로이드'
+          phone ui | tee search-ui
+          grep -q '안드로이드' search-ui
+          phone shot result.png
+          file result.png | grep 'PNG image data'
   software:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -61,9 +64,8 @@ jobs:
         run: |
           test ! -w /dev/kvm
           export MOBILE_SDK="$ANDROID_HOME"
-          ./setup.sh --deps --accept-licenses
+          ./install.sh
           trap './phone stop' EXIT
-          ./phone start
           ./phone settings
           "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
           ./phone shot
@@ -86,8 +88,7 @@ jobs:
       - name: Test GUI in a clean Ubuntu container
         run: |
           docker run --rm --device=/dev/kvm -v "$PWD:/src:ro" ubuntu:24.04 bash -ec '
-            /src/setup.sh --deps --accept-licenses
-            /src/phone start
+            /src/install.sh
             /src/phone settings
             /src/phone shot
             /src/phone stop

@@ -23,7 +23,7 @@ if not PORT.isdecimal() or not 5554 <= int(PORT) <= 5682 or int(PORT) % 2:
 EXTERNAL = os.getenv("MOBILE_SERIAL")
 SERIAL = EXTERNAL or f"emulator-{PORT}"
 EMULATOR = SDK / "emulator/emulator"
-ARTEMIS = ROOT / "artemis/.venv/bin/artemis"
+INPUT = ROOT / "input/bin/python"
 ADB = SDK / "platform-tools/adb"
 if not ADB.exists():
     ADB = shutil.which("adb") or "adb"
@@ -63,7 +63,7 @@ def doctor():
     disk = next(p for p in [ROOT, *ROOT.parents] if p.exists())
     print(f"Data: {ROOT} ({shutil.disk_usage(disk).free // 2**30} GiB free)")
     print(f"Display: {os.getenv('DISPLAY') or shutil.which('xvfb-run') or 'missing'}")
-    print(f"ADB: {shutil.which(str(ADB))} | emulator: {EMULATOR.exists()} | Artemis: {ARTEMIS.exists()}")
+    print(f"ADB: {shutil.which(str(ADB))} | emulator: {EMULATOR.exists()} | Unicode: {INPUT.exists()}")
     if not shutil.which(str(ADB)):
         raise RuntimeError("ADB missing. Run ./setup.sh or install platform-tools.")
     sp.run([ADB, "devices"], check=True)
@@ -74,14 +74,16 @@ def doctor():
             print("No KVM access. Software emulation can take many minutes.", file=sys.stderr)
 
 
-def start(args):
+def start(headless=False, timeout=None):
     if ready():
-        print(f"{SERIAL} ready")
+        print(f"{SERIAL} ready", file=sys.stderr)
         return
     if EXTERNAL:
         raise RuntimeError("External device unavailable or still booting. Check adb devices.")
     if not EMULATOR.exists():
         raise RuntimeError("Run ./setup.sh first.")
+    if timeout is None:
+        timeout = 300 if accelerated() else 1200
     log = ROOT / "emulator.log"
     process = None
     if not managed():
@@ -91,22 +93,22 @@ def start(args):
             print("Using slow CPU emulation without KVM.", file=sys.stderr)
             os.environ["ANDROID_I_WANT_MY_TCG"] = "yes"
             cmd += ["-accel", "off"]
-        if args.headless:
+        if headless:
             cmd += ["-no-window"]
         elif not os.getenv("DISPLAY"):
             cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x1600x24 -nolisten tcp", *cmd]
         with log.open("wb") as out:
             process = sp.Popen(cmd, stdin=sp.DEVNULL, stdout=out, stderr=sp.STDOUT,
                                start_new_session=True)
-    print(f"Waiting for {SERIAL} (up to {args.timeout}s). Log: {log}", file=sys.stderr)
-    deadline = time.monotonic() + args.timeout
+    print(f"Waiting for {SERIAL} (up to {timeout}s). Log: {log}", file=sys.stderr)
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if process and process.poll() is not None:
             raise RuntimeError(f"Emulator exited. See {log}\n" + log.read_text(errors="replace")[-1500:])
         time.sleep(3)
         if ready():
             shell("wm", "dismiss-keyguard")
-            print(f"{SERIAL} ready")
+            print(f"{SERIAL} ready", file=sys.stderr)
             return
     raise RuntimeError(f"Boot timed out. Check {log} and retry ./phone start.")
 
@@ -191,17 +193,13 @@ def parse():
         sub.add_parser(name)
     boot = sub.add_parser("start")
     boot.add_argument("--headless", action="store_true", help="Skip the desktop window")
-    boot.add_argument("--timeout", type=int, default=300 if accelerated() else 1200)
+    boot.add_argument("--timeout", type=int)
     sub.add_parser("shot").add_argument("path", nargs="?", default="phone.png")
     sub.add_parser("install").add_argument("apk", type=Path)
     sub.add_parser("open").add_argument("package")
     typing = sub.add_parser("type")
     typing.add_argument("text")
-    typing.add_argument("--helper", action="store_true",
-                        help="Install/use the Artemis accessibility helper for Unicode")
-    run = sub.add_parser("run", help="Delegate a natural language task to Artemis")
-    run.add_argument("goal")
-    run.add_argument("--timeout", type=int, default=300, help="Time limit in seconds")
+    typing.add_argument("--helper", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("tap").add_argument("target", nargs="+", help="X Y or one exact UI label")
     sub.add_parser("swipe").add_argument("pixels", nargs=4, type=int)
     return parser.parse_args()
@@ -217,7 +215,7 @@ def main():
     if cmd == "doctor":
         return doctor()
     if cmd == "start":
-        return start(args)
+        return start(args.headless, args.timeout)
     if cmd == "stop":
         if EXTERNAL:
             raise RuntimeError("Stop external devices yourself.")
@@ -225,7 +223,7 @@ def main():
             print(adb("emu", "kill").decode().strip())
         return
     if not ready():
-        raise RuntimeError(f"{SERIAL} unavailable. Run ./phone start or check MOBILE_SERIAL.")
+        start()
     if cmd == "shot":
         screenshot(args.path)
     elif cmd == "ui":
@@ -253,28 +251,12 @@ def main():
     elif cmd in ("home", "back", "enter"):
         shell("input", "keyevent", "KEYCODE_" + cmd.upper())
     elif cmd == "type":
-        if args.helper:
-            if not ARTEMIS.exists():
-                raise RuntimeError("Run ./setup.sh --artemis to install the Unicode input client.")
+        if args.helper or not args.text.isascii() or not args.text.isprintable() or "%s" in args.text:
+            if not INPUT.exists():
+                raise RuntimeError("Run ./install.sh to set up Unicode input.")
             script = Path(__file__).resolve().with_name("helper_input.py")
-            return sp.run([ARTEMIS.with_name("python"), script], input=args.text.encode(),
-                          cwd=ROOT / "artemis", timeout=60, check=False).returncode
-        if not args.text.isascii() or not args.text.isprintable() or "%s" in args.text:
-            raise ValueError("Use type --helper for Unicode or literal %s.")
+            return sp.run([INPUT, script], input=args.text.encode(), timeout=180, check=False).returncode
         shell("input", "text", args.text.replace(" ", "%s"))
-    elif cmd == "run":
-        if not ARTEMIS.exists():
-            raise RuntimeError("Install Artemis with ./setup.sh --artemis first.")
-        if args.timeout <= 0 or not args.goal.strip():
-            raise ValueError("Provide a goal and positive timeout.")
-        result = sp.run(["timeout", "-k", "15", str(args.timeout), ARTEMIS, "run",
-                         "--standalone", "--without-video-recording-tools",
-                         "--profile", "flash", "--device-serial", SERIAL,
-                         "--", args.goal], check=False, cwd=ROOT / "artemis")
-        screenshot("phone.png")
-        if result.returncode == 124:
-            raise RuntimeError("Artemis timed out. Check phone.png before retrying.")
-        return result.returncode
 
 
 if __name__ == "__main__":
