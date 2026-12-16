@@ -155,7 +155,13 @@ def tap(target):
     if len(target) == 2:
         x, y = map(int, target)
     elif len(target) == 1:
-        matches = {bounds for bounds, label in ui() if target[0] == label}
+        # The launcher can report success while the new app is still drawing.
+        for attempt in range(3):
+            if attempt:
+                time.sleep(1)
+            matches = {bounds for bounds, label in ui() if target[0] == label}
+            if matches:
+                break
         if len(matches) != 1:
             raise ValueError(f"Found {len(matches)} matches. Check ./phone ui or tap X Y.")
         left, top, right, bottom = map(int, re.findall(r"-?\d+", matches.pop()))

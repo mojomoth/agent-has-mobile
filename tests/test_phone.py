@@ -22,7 +22,7 @@ class PhoneTests(unittest.TestCase):
         xml = ('<hierarchy><node text="설정" bounds="[10,20][60,80]"/>'
                '<node text="hidden" password="true"/></hierarchy>').encode()
         commands = []
-        with patch.dict(phone, adb=lambda *a: xml, shell=lambda *a: commands.append(a)):
+        with patch.dict(phone, adb=lambda *a: xml, shell=lambda *a: commands.append(a)), patch("time.sleep"):
             self.assertEqual(list(phone["ui"]()), [("[10,20][60,80]", "설정")])
             phone["tap"](["설정"])
             self.assertEqual(commands[-1], ("input", "tap", 35, 50))
@@ -41,6 +41,13 @@ class PhoneTests(unittest.TestCase):
         with patch.dict(phone, shell=lambda *a: next(replies)), patch("time.sleep") as wait:
             phone["launch"]("-n", "com.example/.Main")
             self.assertEqual(wait.call_count, 2)
+
+    def test_label_appears_after_transition(self):
+        frames = iter([[], [("[0,0][20,40]", "Search")]])
+        taps = []
+        with patch.dict(phone, ui=lambda: next(frames), shell=lambda *a: taps.append(a)), patch("time.sleep"):
+            phone["tap"](["Search"])
+            self.assertEqual(taps, [("input", "tap", 10, 20)])
 
     def test_ambiguous_tap(self):
         with patch.dict(phone, ui=lambda: [("[0,0][1,1]", "OK"), ("[2,2][3,3]", "OK")]):
