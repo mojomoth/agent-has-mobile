@@ -48,6 +48,10 @@ jobs:
           phone settings
           phone tap 'Network & internet'
           phone ui | tee network-ui
+          export ANDROID_SERIAL=emulator-5580 PATH="$MOBILE_SDK/platform-tools:$PATH"
+          root="$HOME/.local/share/agent-has-mobile"
+          "$root/input/bin/python" "$root/bin/android_helper.py" ui > fallback.xml
+          grep -q 'Airplane mode' fallback.xml
           grep -q 'Airplane mode' network-ui
           phone shot result.png
           file result.png | grep 'PNG image data'

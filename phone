@@ -90,7 +90,7 @@ def start(headless=False, timeout=None):
     process = None
     if not managed():
         cmd = [EMULATOR, "-avd", AVD, "-port", PORT, "-no-snapshot", "-no-audio", "-no-metrics",
-               "-no-boot-anim", "-gpu", "swiftshader_indirect", "-memory", "2048", "-cores", "2"]
+               "-no-boot-anim", "-gpu", "swiftshader_indirect", "-memory", "3072", "-cores", "2"]
         if not accelerated():
             print("Using slow CPU emulation without KVM.", file=sys.stderr)
             os.environ["ANDROID_I_WANT_MY_TCG"] = "yes"
@@ -155,9 +155,14 @@ def ui():
                 root = ET.fromstring(data)
                 break
             except (RuntimeError, ET.ParseError, sp.TimeoutExpired) as exc:
-                if attempt == 2:
+                if attempt < 2:
+                    time.sleep(2 ** (attempt + 1))
+                    continue
+                if not INPUT.exists():
                     raise RuntimeError(f"UI dump failed ({message or exc}). Try ./phone shot.") from exc
-                time.sleep(2 ** (attempt + 1))
+                print(f"Retrying through the input service ({message or exc})", file=sys.stderr)
+                result = sp.run([INPUT, HELPER, "ui"], stdout=sp.PIPE, timeout=180, check=True)
+                root = ET.fromstring(result.stdout)
     finally:
         shell("rm", "-f", path)
     for node in root.iter("node"):

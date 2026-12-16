@@ -13,12 +13,15 @@ def has_content():
         return any(low != high for low, high in area.getextrema())
 
 
-def send_text():
+def interact(action):
     import uiautomator2
 
     device = uiautomator2.connect(os.environ["ANDROID_SERIAL"])
     try:
-        device.send_keys(sys.stdin.read())
+        if action == "ui":
+            print(device.dump_hierarchy())
+        else:
+            device.send_keys(sys.stdin.read())
     finally:
         device.stop_uiautomator()
 
@@ -26,5 +29,4 @@ def send_text():
 if __name__ == "__main__":
     if sys.argv[1] == "screen":
         sys.exit(0 if has_content() else 2)
-    if sys.argv[1] == "type":
-        send_text()
+    interact(sys.argv[1])

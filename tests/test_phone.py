@@ -40,6 +40,13 @@ class PhoneTests(unittest.TestCase):
             self.assertEqual(list(phone["ui"]()), [])
             self.assertEqual(shell.call_count, 3)
 
+    def test_ui_fallback_when_android_kills_dump(self):
+        shell = Mock(side_effect=[RuntimeError("exit 137")] * 3 + ["removed"])
+        with patch.dict(phone, INPUT=Path("phone"), shell=shell), patch("time.sleep"), patch("subprocess.run") as run:
+            run.return_value.stdout = b'<hierarchy><node text="Apps" bounds="[1,2][3,4]"/></hierarchy>'
+            self.assertEqual(list(phone["ui"]()), [("[1,2][3,4]", "Apps")])
+            self.assertEqual(run.call_args.args[0][-1], "ui")
+
     def test_slow_launch_waits_for_the_requested_window(self):
         replies = iter(["Status: timeout\nActivity: com.example/.Main",
                         "mCurrentFocus=Window{abc u0 other.com.example/.Main}",
