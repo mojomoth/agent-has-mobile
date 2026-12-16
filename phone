@@ -167,9 +167,21 @@ def tap(target):
 
 def launch(*intent):
     status = shell("am", "start", "-W", *intent)
-    if "Status: ok" not in status:
-        raise RuntimeError(f"Android could not start activity. {status}")
-    print(status)
+    if "Status: ok" in status:
+        print(status)
+        return
+    # Android's own activity timeout can expire before a CPU-only guest draws.
+    activity = re.search(r"^Activity: ([\w.]+)/", status, re.MULTILINE)
+    if "Status: timeout" in status and activity:
+        package = activity[1]
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            time.sleep(3)
+            windows = shell("dumpsys", "window", "displays")
+            if re.search(r"mCurrentFocus=Window\{[^\n]*\s" + re.escape(package) + "/", windows):
+                print(f"Focused: {package}")
+                return
+    raise RuntimeError(f"Android could not start activity. {status}")
 
 
 def parse():

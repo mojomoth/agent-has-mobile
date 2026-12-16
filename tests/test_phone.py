@@ -34,6 +34,14 @@ class PhoneTests(unittest.TestCase):
         with patch.dict(phone, shell=lambda *a: "", adb=lambda *a: next(dumps)), patch("time.sleep"):
             self.assertEqual(list(phone["ui"]()), [])
 
+    def test_slow_launch_waits_for_the_requested_window(self):
+        replies = iter(["Status: timeout\nActivity: com.example/.Main",
+                        "mCurrentFocus=Window{abc u0 other.com.example/.Main}",
+                        "mCurrentFocus=Window{abc u0 com.example/.Main}"])
+        with patch.dict(phone, shell=lambda *a: next(replies)), patch("time.sleep") as wait:
+            phone["launch"]("-n", "com.example/.Main")
+            self.assertEqual(wait.call_count, 2)
+
     def test_ambiguous_tap(self):
         with patch.dict(phone, ui=lambda: [("[0,0][1,1]", "OK"), ("[2,2][3,3]", "OK")]):
             self.assertRaisesRegex(ValueError, "2 matches", phone["tap"], ["OK"])
