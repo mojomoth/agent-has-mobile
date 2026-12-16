@@ -115,9 +115,7 @@ def start(headless=False, timeout=None):
     raise RuntimeError(f"Boot timed out. Check {log} and retry ./phone start.")
 
 
-def screenshot(path):
-    if Path(path).suffix.lower() != ".png":
-        raise ValueError("Use a .png destination.")
+def capture():
     deadline = time.monotonic() + (15 if accelerated() or EXTERNAL else 180)
     while True:
         data = adb("exec-out", "screencap", "-p")
@@ -133,6 +131,13 @@ def screenshot(path):
         time.sleep(2)
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
         raise RuntimeError("Incomplete screenshot. Check the device and retry.")
+    return data
+
+
+def screenshot(path):
+    if Path(path).suffix.lower() != ".png":
+        raise ValueError("Use a .png destination.")
+    data = capture()
     target = Path(path).expanduser().absolute()
     with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
         f.write(data)
@@ -141,6 +146,27 @@ def screenshot(path):
     finally:
         Path(f.name).unlink(missing_ok=True)
     print(target)
+
+
+def screen_labels(data):
+    """Read visible labels locally when the guest cannot run UiAutomation."""
+    result = sp.run(["tesseract", "stdin", "stdout", "-l", "eng+kor", "--psm", "11", "tsv"],
+                    input=data, stdout=sp.PIPE, check=True, timeout=30)
+    bounds = None
+    words = []
+    for line in result.stdout.decode().splitlines()[1:]:
+        fields = line.split("\t")
+        if fields[0] == "5":
+            words.append(fields[-1])
+            continue
+        if bounds and words:
+            yield bounds, " ".join(words)
+            words = []
+        if fields[0] == "4":
+            x, y, w, h = map(int, fields[6:10])
+            bounds = f"[{x},{y}][{x + w},{y + h}]"
+    if bounds and words:
+        yield bounds, " ".join(words)
 
 
 def ui():
@@ -158,11 +184,11 @@ def ui():
                 if attempt < 2:
                     time.sleep(2 ** (attempt + 1))
                     continue
-                if not INPUT.exists():
+                if not shutil.which("tesseract"):
                     raise RuntimeError(f"UI dump failed ({message or exc}). Try ./phone shot.") from exc
-                print(f"Retrying through the input service ({message or exc})", file=sys.stderr)
-                result = sp.run([INPUT, HELPER, "ui"], stdout=sp.PIPE, timeout=180, check=True)
-                root = ET.fromstring(result.stdout)
+                print("Using local screenshot OCR. Verify labels before tapping.", file=sys.stderr)
+                yield from screen_labels(capture())
+                return
     finally:
         shell("rm", "-f", path)
     for node in root.iter("node"):

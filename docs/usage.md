@@ -6,7 +6,7 @@ Use a persistent x86_64 Linux shell with outbound HTTPS. Budget 2 vCPUs, 6 GB RA
 
 ## Actions
 
-Use `~/.local/share/agent-has-mobile/bin/phone` anywhere, `phone` if the new link is on PATH, or `./phone` inside the checkout. Run one action at a time and inspect the result.
+Use `~/.local/share/agent-has-mobile/bin/phone` anywhere, `phone` if the new link is on PATH, or `./phone` inside the checkout. Run one action at a time and inspect the result. If Android cannot provide UI labels, the installer includes local English and Korean screenshot OCR. Check recognized labels against the image before acting.
 
 | Command | Action |
 | --- | --- |

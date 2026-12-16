@@ -27,7 +27,7 @@ if $deps; then
     if (( EUID != 0 )); then sudo_cmd=(sudo); fi
     retry_download "${sudo_cmd[@]}" apt-get update
     "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-        ca-certificates curl unzip git python3 python3-venv openjdk-17-jre-headless \
+        ca-certificates curl unzip git tesseract-ocr tesseract-ocr-kor python3 python3-venv openjdk-17-jre-headless \
         xvfb xauth libgl1 libx11-xcb1 libdbus-1-3 libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 \
         libxrandr2 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
         libxcb-keysyms1 libxcb-render-util0 libfontconfig1 fonts-dejavu-core

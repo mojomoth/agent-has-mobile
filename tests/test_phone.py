@@ -42,10 +42,11 @@ class PhoneTests(unittest.TestCase):
 
     def test_ui_fallback_when_android_kills_dump(self):
         shell = Mock(side_effect=[RuntimeError("exit 137")] * 3 + ["removed"])
-        with patch.dict(phone, INPUT=Path("phone"), shell=shell), patch("time.sleep"), patch("subprocess.run") as run:
-            run.return_value.stdout = b'<hierarchy><node text="Apps" bounds="[1,2][3,4]"/></hierarchy>'
-            self.assertEqual(list(phone["ui"]()), [("[1,2][3,4]", "Apps")])
-            self.assertEqual(run.call_args.args[0][-1], "ui")
+        with patch.dict(phone, capture=lambda: b"image", shell=shell), patch("time.sleep"), \
+                patch("shutil.which", return_value="tesseract"), patch("subprocess.run") as run:
+            run.return_value.stdout = b"header\n4\t1\t1\t1\t1\t0\t1\t2\t20\t30\n5\tNetwork\n5\tsettings"
+            self.assertEqual(list(phone["ui"]()), [("[1,2][21,32]", "Network settings")])
+            self.assertEqual(run.call_args.kwargs["input"], b"image")
 
     def test_slow_launch_waits_for_the_requested_window(self):
         replies = iter(["Status: timeout\nActivity: com.example/.Main",
