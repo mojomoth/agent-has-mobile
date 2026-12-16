@@ -29,6 +29,8 @@ cd agent-has-mobile
 ./phone shot network.png
 ```
 
+Linux 실행 예시에서 [설정 화면](docs/settings.png)과 [탭한 뒤의 네트워크 화면](docs/network.png)을 확인할 수 있습니다.
+
 - `--deps`는 apt로 시스템 패키지를 설치하며 root 또는 sudo 권한이 필요합니다. 의존성이 갖춰졌다면 생략하세요. SDK와 가상 기기는 기본적으로 `~/.local/share/agent-has-mobile`에 설치합니다.
 - [Android SDK 약관](https://developer.android.com/studio/terms)을 검토하세요. 모든 SDK 라이선스에 동의할 권한이 있을 때만 `./setup.sh --deps --accept-licenses`로 무인 설치할 수 있습니다.
 - Android 14 Google APIs x86_64 이미지와 720×1280 화면을 사용합니다. X 디스플레이가 있으면 창이 열리고 없으면 Xvfb에서 실행합니다. 창이 필요 없으면 `./phone start --headless`를 사용하세요.

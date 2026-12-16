@@ -58,6 +58,8 @@ def accelerated():
 
 def doctor():
     print(f"{platform.system()} {platform.machine()} | {SERIAL} | KVM access: {accelerated()}")
+    disk = next(p for p in [ROOT, *ROOT.parents] if p.exists())
+    print(f"Data: {ROOT} ({shutil.disk_usage(disk).free // 2**30} GiB free)")
     print(f"Display: {os.getenv('DISPLAY') or shutil.which('xvfb-run') or 'missing'}")
     print(f"ADB: {shutil.which(str(ADB))} | emulator: {EMULATOR.exists()} | Artemis: {ARTEMIS.exists()}")
     if not shutil.which(str(ADB)):
@@ -94,6 +96,7 @@ def start(args):
         with log.open("wb") as out:
             process = sp.Popen(cmd, stdin=sp.DEVNULL, stdout=out, stderr=sp.STDOUT,
                                start_new_session=True)
+    print(f"Waiting for {SERIAL} (up to {args.timeout}s). Log: {log}", file=sys.stderr)
     deadline = time.monotonic() + args.timeout
     while time.monotonic() < deadline:
         if process and process.poll() is not None:

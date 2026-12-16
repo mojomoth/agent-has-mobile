@@ -30,7 +30,6 @@ XML
 ./phone install "$tmp/demo.apk"
 adb="$HOME/.local/share/agent-has-mobile/sdk/platform-tools/adb"
 "$adb" -s emulator-5580 shell pm path org.example.agentphone
-"$adb" -s emulator-5580 shell dumpsys package org.example.agentphone | head -80 || true
 ./phone open org.example.agentphone
 sleep 2
 "$adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*org.example.agentphone'

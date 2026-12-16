@@ -29,6 +29,8 @@ cd agent-has-mobile
 ./phone shot network.png
 ```
 
+From the Linux test run, see [Settings](docs/settings.png) and [Network & internet after the tap](docs/network.png).
+
 - Run setup as the agent account. Only `--deps` uses apt and requires root or sudo. Omit it when system packages are already available. The script installs Google's command-line tools, platform-tools, emulator and an Android 14 Google APIs x86_64 image under `~/.local/share/agent-has-mobile`.
 - Review the [Android SDK terms](https://developer.android.com/studio/terms). For unattended setup, use `./setup.sh --deps --accept-licenses` only when authorized to accept **all SDK licenses**. Android components are downloaded from Google and keep their own terms.
 - A desktop window opens on the current X display, or on a private Xvfb display if `DISPLAY` is unset. Use `./phone start --headless` for no window. No browser viewer or remote desktop service is required.

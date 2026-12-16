@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-umask 077
 deps=false
 accept=false
 artemis=false
@@ -26,6 +25,7 @@ if $deps; then
         libxrandr2 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
         libxcb-keysyms1 libxcb-render-util0 libfontconfig1 fonts-dejavu-core
 fi
+umask 077
 root=${MOBILE_HOME:-"$HOME/.local/share/agent-has-mobile"}
 export ANDROID_HOME=${MOBILE_SDK:-"$root/sdk"}
 export ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_AVD_HOME="$root/avd"
@@ -44,8 +44,11 @@ name="agent_phone_${MOBILE_API:-34}"
 sdkmanager() { "$bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$@"; }
 if $accept; then
     (yes || true) | sdkmanager --licenses >/dev/null
+    echo "Installing Android emulator, platform-tools and $image"
+    sdkmanager platform-tools emulator "$image" | tr '\r' '\n' | sed '/^\[/d'
+else
+    sdkmanager platform-tools emulator "$image"
 fi
-sdkmanager 'platform-tools' 'emulator' "$image"
 if [[ ! -f "$ANDROID_AVD_HOME/$name.ini" ]]; then
     echo no | "$bin/avdmanager" create avd -n "$name" -k "$image" -d pixel_2
     cat >> "$ANDROID_AVD_HOME/$name.avd/config.ini" <<'CONFIG'
