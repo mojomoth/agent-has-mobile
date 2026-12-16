@@ -8,6 +8,10 @@ trap './phone stop' EXIT
 grep -qi 'Network' /tmp/phone-ui
 ./phone shot settings.png
 file settings.png | grep 'PNG image data'
+./phone tap 'Network & internet'
+./phone ui | tee /tmp/network-ui
+grep -qi 'Airplane mode' /tmp/network-ui
+./phone shot network.png
 ./phone swipe 360 950 360 400
 ./phone back
 ./phone home
@@ -39,5 +43,5 @@ XML
 ./phone install "$tmp/demo.apk"
 ./phone open org.example.agentphone
 sleep 2
-adb -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*org.example.agentphone'
+"$HOME/.local/share/agent-has-mobile/sdk/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*org.example.agentphone'
 ./phone shot app.png

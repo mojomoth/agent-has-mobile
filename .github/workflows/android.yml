@@ -21,6 +21,7 @@ jobs:
         with:
           name: android-screens
           path: |
+            network.png
             settings.png
             app.png
             ~/.local/share/agent-has-mobile/emulator.log
@@ -37,12 +38,12 @@ jobs:
       - name: Run a Korean task with a local model fixture
         run: |
           export MOBILE_SDK="$ANDROID_HOME"
-          ./setup.sh --accept-licenses --artemis
+          ./setup.sh --deps --accept-licenses --artemis
           trap './phone stop' EXIT
           ./phone start --headless
           python3 tests/model_fixture.py
           file phone.png | grep 'PNG image data'
-          adb -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
+          "$MOBILE_SDK/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
   software:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -55,7 +56,7 @@ jobs:
         run: |
           test ! -w /dev/kvm
           export MOBILE_SDK="$ANDROID_HOME"
-          ./setup.sh --accept-licenses
+          ./setup.sh --deps --accept-licenses
           trap './phone stop' EXIT
           ./phone start
           ./phone settings
@@ -63,3 +64,20 @@ jobs:
           file phone.png | grep 'PNG image data'
       - if: failure()
         run: tail -100 ~/.local/share/agent-has-mobile/emulator.log
+  minimal:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test GUI in a clean Ubuntu container
+        run: |
+          docker run --rm --device=/dev/kvm -v "$PWD:/src:ro" ubuntu:24.04 bash -ec '
+            /src/setup.sh --deps --accept-licenses
+            /src/phone start
+            /src/phone settings
+            /src/phone shot
+            /src/phone stop
+          '

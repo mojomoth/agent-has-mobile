@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import secrets
 import shlex
 import shutil
 import subprocess as sp
@@ -80,7 +81,7 @@ def start(args):
     log = ROOT / "emulator.log"
     process = None
     if not managed():
-        cmd = [EMULATOR, "-avd", AVD, "-port", str(PORT), "-no-snapshot", "-no-audio",
+        cmd = [EMULATOR, "-avd", AVD, "-port", str(PORT), "-no-snapshot", "-no-audio", "-no-metrics",
                "-no-boot-anim", "-gpu", "swiftshader_indirect", "-memory", "2048", "-cores", "2"]
         if not accelerated():
             print("Using slow CPU emulation without KVM.", file=sys.stderr)
@@ -119,17 +120,32 @@ def screenshot(path):
 
 
 def ui():
-    path = "/data/local/tmp/agent-phone.xml"
-    shell("rm", "-f", path)
-    shell("uiautomator", "dump", path)
+    path = f"/data/local/tmp/agent-{secrets.token_hex(8)}.xml"
     try:
+        shell("uiautomator", "dump", path)
         root = ET.fromstring(adb("exec-out", "cat", path))
     finally:
         shell("rm", "-f", path)
     for node in root.iter("node"):
         label = node.get("text") or node.get("content-desc") or node.get("resource-id")
         if label and node.get("password") != "true":
-            print(node.get("bounds"), repr(label))
+            yield node.get("bounds"), label
+
+
+def tap(target):
+    if len(target) == 2:
+        x, y = map(int, target)
+    elif len(target) == 1:
+        matches = {bounds for bounds, label in ui() if target[0] == label}
+        if len(matches) != 1:
+            raise ValueError(f"Found {len(matches)} matches. Check ./phone ui or tap X Y.")
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", matches.pop()))
+        if right <= left or bottom <= top:
+            raise ValueError("Label is off screen. Scroll and retry.")
+        x, y = (left + right) // 2, (top + bottom) // 2
+    else:
+        raise ValueError("Expected tap X Y or tap 'exact label'.")
+    shell("input", "tap", x, y)
 
 
 def parse():
@@ -145,8 +161,8 @@ def parse():
     sub.add_parser("open").add_argument("package")
     sub.add_parser("type").add_argument("text")
     sub.add_parser("run").add_argument("goal")
-    for name, count in (("tap", 2), ("swipe", 4)):
-        sub.add_parser(name).add_argument("pixels", nargs=count, type=int)
+    sub.add_parser("tap").add_argument("target", nargs="+", help="X Y or one exact UI label")
+    sub.add_parser("swipe").add_argument("pixels", nargs=4, type=int)
     return parser.parse_args()
 
 
@@ -172,7 +188,8 @@ def main():
     if cmd == "shot":
         screenshot(args.path)
     elif cmd == "ui":
-        ui()
+        for bounds, label in ui():
+            print(bounds, repr(label))
     elif cmd == "install":
         if not args.apk.is_file() or args.apk.suffix.lower() != ".apk":
             raise ValueError("Provide a local .apk file.")
@@ -183,7 +200,9 @@ def main():
         print(shell("monkey", "-p", args.package, "-c", "android.intent.category.LAUNCHER", "1"))
     elif cmd == "settings":
         print(shell("am", "start", "-W", "-a", "android.settings.SETTINGS"))
-    elif cmd in ("tap", "swipe"):
+    elif cmd == "tap":
+        tap(args.target)
+    elif cmd == "swipe":
         shell("input", cmd, *args.pixels)
     elif cmd in ("home", "back", "enter"):
         shell("input", "keyevent", "KEYCODE_" + cmd.upper())
