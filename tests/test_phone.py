@@ -1,0 +1,58 @@
+import os
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import patch
+
+with patch.dict(os.environ, {"MOBILE_SERIAL": "", "MOBILE_PORT": "5580"}):
+    phone = runpy.run_path("phone")["main"].__globals__
+
+
+class PhoneTests(unittest.TestCase):
+    def test_refuses_wrong_device(self):
+        with patch.dict(phone, adb=lambda *a, **kw: b"device" if a == ("get-state",) else b"other\nOK"):
+            with self.assertRaisesRegex(RuntimeError, "not agent_phone"):
+                phone["ready"]()
+
+    def test_external_stop_is_forbidden(self):
+        with patch.dict(phone, EXTERNAL="external"), patch("sys.argv", ["phone", "stop"]):
+            with self.assertRaisesRegex(RuntimeError, "external"):
+                phone["main"]()
+
+    def test_unicode_label_and_password(self):
+        xml = ('<hierarchy><node text="설정" bounds="[10,20][60,80]"/>'
+               '<node text="hidden" password="true"/></hierarchy>').encode()
+        commands = []
+        with patch.dict(phone, adb=lambda *a: xml, shell=lambda *a: commands.append(a)):
+            self.assertEqual(list(phone["ui"]()), [("[10,20][60,80]", "설정")])
+            phone["tap"](["설정"])
+            self.assertEqual(commands[-1], ("input", "tap", 35, 50))
+            with self.assertRaises(ValueError):
+                phone["tap"](["hidden"])
+
+    def test_ui_transition(self):
+        dumps = iter([b"cat: no such file", b"<hierarchy/>"])
+        with patch.dict(phone, shell=lambda *a: "", adb=lambda *a: next(dumps)), patch("time.sleep"):
+            self.assertEqual(list(phone["ui"]()), [])
+
+    def test_ambiguous_tap(self):
+        with patch.dict(phone, ui=lambda: [("[0,0][1,1]", "OK"), ("[2,2][3,3]", "OK")]):
+            with self.assertRaisesRegex(ValueError, "2 matches"):
+                phone["tap"](["OK"])
+
+    def test_bad_capture_keeps_previous_file(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(phone, adb=lambda *a: b"truncated"):
+            output = Path(tmp) / "screen.png"
+            output.write_bytes(b"previous")
+            with self.assertRaises(RuntimeError):
+                phone["screenshot"](output)
+            self.assertEqual(output.read_bytes(), b"previous")
+
+    def test_text_is_one_argument_on_android(self):
+        commands = []
+        value = "it's $5 & more"
+        with patch.dict(phone, ready=lambda: True, adb=lambda *a: commands.append(a) or b""), \
+                patch("sys.argv", ["phone", "type", value]):
+            phone["main"]()
+        self.assertEqual(phone["shlex"].split(commands[0][1]), ["input", "text", value.replace(" ", "%s")])

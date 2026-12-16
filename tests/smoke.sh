@@ -3,19 +3,6 @@ set -euo pipefail
 trap './phone stop' EXIT
 ./phone start
 ./phone start
-./phone settings
-./phone ui | tee /tmp/phone-ui
-grep -qi 'Network' /tmp/phone-ui
-./phone shot settings.png
-file settings.png | grep 'PNG image data'
-./phone tap 'Network & internet'
-./phone ui | tee /tmp/network-ui
-grep -qi 'Airplane mode' /tmp/network-ui
-./phone shot network.png
-./phone swipe 360 950 360 400
-./phone back
-./phone home
-
 # Build a tiny local, permission-free test APK using only the runner's SDK.
 tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
 jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
@@ -45,3 +32,16 @@ XML
 sleep 2
 "$HOME/.local/share/agent-has-mobile/sdk/platform-tools/adb" -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*org.example.agentphone'
 ./phone shot app.png
+
+./phone settings
+./phone ui | tee /tmp/phone-ui
+grep -qi 'Network' /tmp/phone-ui
+./phone shot settings.png
+file settings.png | grep 'PNG image data'
+./phone tap 'Network & internet'
+./phone ui | tee /tmp/network-ui
+grep -qi 'Airplane mode' /tmp/network-ui
+./phone shot network.png
+./phone swipe 360 950 360 400
+./phone back
+./phone home
