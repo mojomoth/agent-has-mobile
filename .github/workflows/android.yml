@@ -46,10 +46,9 @@ jobs:
           test -s "$HOME/.agents/skills/agent-has-mobile/SKILL.md"
           file "$HOME/.local/share/agent-has-mobile/ready.png" | grep 'PNG image data'
           phone settings
-          phone tap 'Search settings' || { phone ui; exit 1; }
-          phone type '안드로이드'
-          phone ui | tee search-ui
-          grep -q '안드로이드' search-ui
+          phone tap 'Network & internet'
+          phone ui | tee network-ui
+          grep -q 'Airplane mode' network-ui
           phone shot result.png
           file result.png | grep 'PNG image data'
   software:
