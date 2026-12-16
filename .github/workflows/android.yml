@@ -32,8 +32,34 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Verify pinned Artemis CLI
+      - name: Enable KVM
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - name: Run a Korean task with a local model fixture
         run: |
           export MOBILE_SDK="$ANDROID_HOME"
           ./setup.sh --accept-licenses --artemis
-          ~/.local/share/agent-has-mobile/artemis/.venv/bin/artemis run --help
+          trap './phone stop' EXIT
+          ./phone start --headless
+          python3 tests/model_fixture.py
+          file phone.png | grep 'PNG image data'
+          adb -s emulator-5580 shell dumpsys activity activities | grep -iE 'resumed.*com.android.settings'
+  software:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Boot without access to KVM
+        run: |
+          test ! -w /dev/kvm
+          export MOBILE_SDK="$ANDROID_HOME"
+          ./setup.sh --accept-licenses
+          trap './phone stop' EXIT
+          ./phone start
+          ./phone settings
+          ./phone shot
+          file phone.png | grep 'PNG image data'
+      - if: failure()
+        run: tail -100 ~/.local/share/agent-has-mobile/emulator.log
