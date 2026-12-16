@@ -17,7 +17,9 @@ import xml.etree.ElementTree as ET
 ROOT = Path(os.getenv("MOBILE_HOME", "~/.local/share/agent-has-mobile")).expanduser().resolve()
 SDK = Path(os.getenv("MOBILE_SDK", ROOT / "sdk")).resolve()
 AVD = "agent_phone_" + os.getenv("MOBILE_API", "34")
-PORT = int(os.getenv("MOBILE_PORT", "5580"))
+PORT = os.getenv("MOBILE_PORT", "5580")
+if not PORT.isdecimal() or not 5554 <= int(PORT) <= 5682 or int(PORT) % 2:
+    sys.exit("MOBILE_PORT must be even, 5554–5682.")
 EXTERNAL = os.getenv("MOBILE_SERIAL")
 SERIAL = EXTERNAL or f"emulator-{PORT}"
 EMULATOR = SDK / "emulator/emulator"
@@ -76,15 +78,14 @@ def start(args):
         raise RuntimeError("External device unavailable or still booting. Check adb devices.")
     if not EMULATOR.exists():
         raise RuntimeError("Run ./setup.sh first.")
-    if not 5554 <= PORT <= 5682 or PORT % 2:
-        raise ValueError("MOBILE_PORT must be even, 5554–5682.")
     log = ROOT / "emulator.log"
     process = None
     if not managed():
-        cmd = [EMULATOR, "-avd", AVD, "-port", str(PORT), "-no-snapshot", "-no-audio", "-no-metrics",
+        cmd = [EMULATOR, "-avd", AVD, "-port", PORT, "-no-snapshot", "-no-audio", "-no-metrics",
                "-no-boot-anim", "-gpu", "swiftshader_indirect", "-memory", "2048", "-cores", "2"]
         if not accelerated():
             print("Using slow CPU emulation without KVM.", file=sys.stderr)
+            os.environ["ANDROID_I_WANT_MY_TCG"] = "yes"
             cmd += ["-accel", "off"]
         if args.headless:
             cmd += ["-no-window"]
@@ -106,6 +107,8 @@ def start(args):
 
 
 def screenshot(path):
+    if Path(path).suffix.lower() != ".png":
+        raise ValueError("Use a .png destination.")
     data = adb("exec-out", "screencap", "-p")
     if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
         raise RuntimeError("Incomplete screenshot. Check the device and retry.")
@@ -160,7 +163,9 @@ def parse():
     sub.add_parser("install").add_argument("apk", type=Path)
     sub.add_parser("open").add_argument("package")
     sub.add_parser("type").add_argument("text")
-    sub.add_parser("run").add_argument("goal")
+    run = sub.add_parser("run", help="Delegate a natural language task to Artemis")
+    run.add_argument("goal")
+    run.add_argument("--timeout", type=int, default=300, help="Time limit in seconds")
     sub.add_parser("tap").add_argument("target", nargs="+", help="X Y or one exact UI label")
     sub.add_parser("swipe").add_argument("pixels", nargs=4, type=int)
     return parser.parse_args()
@@ -213,9 +218,15 @@ def main():
     elif cmd == "run":
         if not ARTEMIS.exists():
             raise RuntimeError("Install Artemis with ./setup.sh --artemis first.")
-        result = sp.run([ARTEMIS, "run", "--standalone", "--profile", "flash",
-                         "--device-serial", SERIAL, "--", args.goal], cwd=ROOT / "artemis")
+        if args.timeout <= 0 or not args.goal.strip():
+            raise ValueError("Provide a goal and positive timeout.")
+        result = sp.run(["timeout", "-k", "15", str(args.timeout), ARTEMIS, "run",
+                         "--standalone", "--without-video-recording-tools",
+                         "--profile", "flash", "--device-serial", SERIAL,
+                         "--", args.goal], cwd=ROOT / "artemis")
         screenshot("phone.png")
+        if result.returncode == 124:
+            raise RuntimeError("Artemis timed out. Check phone.png before retrying.")
         return result.returncode
 
 
