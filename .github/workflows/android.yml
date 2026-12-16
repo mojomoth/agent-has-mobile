@@ -1,0 +1,39 @@
+name: Android
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - name: Install isolated SDK and GUI
+        run: ./setup.sh --deps --accept-licenses
+      - name: Exercise desktop emulator and APK
+        run: bash tests/smoke.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: android-screens
+          path: |
+            settings.png
+            app.png
+            ~/.local/share/agent-has-mobile/emulator.log
+          retention-days: 3
+  artemis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify pinned Artemis CLI
+        run: |
+          export MOBILE_SDK="$ANDROID_HOME"
+          ./setup.sh --accept-licenses --artemis
+          ~/.local/share/agent-has-mobile/artemis/.venv/bin/artemis run --help

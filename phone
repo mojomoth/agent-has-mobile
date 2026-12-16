@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""One Android phone for a shell-capable agent."""
+import argparse
+import os
+from pathlib import Path
+import platform
+import re
+import shlex
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+ROOT = Path(os.getenv("MOBILE_HOME", "~/.local/share/agent-has-mobile")).expanduser().resolve()
+SDK = Path(os.getenv("MOBILE_SDK", ROOT / "sdk")).resolve()
+AVD = "agent_phone_" + os.getenv("MOBILE_API", "34")
+PORT = int(os.getenv("MOBILE_PORT", "5580"))
+EXTERNAL = os.getenv("MOBILE_SERIAL")
+SERIAL = EXTERNAL or f"emulator-{PORT}"
+EMULATOR = SDK / "emulator/emulator"
+ARTEMIS = ROOT / "artemis/.venv/bin/artemis"
+ADB = SDK / "platform-tools/adb"
+if not ADB.exists():
+    ADB = shutil.which("adb") or "adb"
+
+
+def adb(*args, timeout=30, check=True):
+    result = sp.run([ADB, "-s", SERIAL, *args], capture_output=True, timeout=timeout)
+    if check and result.returncode:
+        raise RuntimeError((result.stderr or result.stdout).decode(errors="replace").strip())
+    return result.stdout
+
+
+def shell(*args):
+    return adb("shell", shlex.join(map(str, args))).decode().strip()
+
+
+def managed():
+    return adb("emu", "avd", "name", check=False, timeout=5).splitlines()[:1] == [AVD.encode()]
+
+
+def ready():
+    if adb("get-state", check=False, timeout=8).strip() != b"device":
+        return False
+    if not EXTERNAL and not managed():
+        raise RuntimeError(f"{SERIAL} is not {AVD}. Check MOBILE_PORT.")
+    return shell("getprop", "sys.boot_completed") == "1"
+
+
+def accelerated():
+    return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
+def doctor():
+    print(f"{platform.system()} {platform.machine()} | {SERIAL} | KVM access: {accelerated()}")
+    print(f"Display: {os.getenv('DISPLAY') or shutil.which('xvfb-run') or 'missing'}")
+    print(f"ADB: {shutil.which(str(ADB))} | emulator: {EMULATOR.exists()} | Artemis: {ARTEMIS.exists()}")
+    if not shutil.which(str(ADB)):
+        raise RuntimeError("ADB missing. Run ./setup.sh or install platform-tools.")
+    sp.run([ADB, "devices"], check=True)
+    if not EXTERNAL:
+        if not EMULATOR.exists() or not (ROOT / "avd" / (AVD + ".ini")).exists():
+            raise RuntimeError("Run ./setup.sh for this MOBILE_API.")
+        if not accelerated():
+            print("No KVM access. Software emulation can take many minutes.", file=sys.stderr)
+
+
+def start(args):
+    if ready():
+        print(f"{SERIAL} ready")
+        return
+    if EXTERNAL:
+        raise RuntimeError("External device unavailable or still booting. Check adb devices.")
+    if not EMULATOR.exists():
+        raise RuntimeError("Run ./setup.sh first.")
+    if not 5554 <= PORT <= 5682 or PORT % 2:
+        raise ValueError("MOBILE_PORT must be even, 5554–5682.")
+    log = ROOT / "emulator.log"
+    process = None
+    if not managed():
+        cmd = [EMULATOR, "-avd", AVD, "-port", str(PORT), "-no-snapshot", "-no-audio",
+               "-no-boot-anim", "-gpu", "swiftshader_indirect", "-memory", "2048", "-cores", "2"]
+        if not accelerated():
+            print("Using slow CPU emulation without KVM.", file=sys.stderr)
+            cmd += ["-accel", "off"]
+        if args.headless:
+            cmd += ["-no-window"]
+        elif not os.getenv("DISPLAY"):
+            cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x1600x24 -nolisten tcp", *cmd]
+        with log.open("wb") as out:
+            process = sp.Popen(cmd, stdin=sp.DEVNULL, stdout=out, stderr=sp.STDOUT,
+                               start_new_session=True)
+    deadline = time.monotonic() + args.timeout
+    while time.monotonic() < deadline:
+        if process and process.poll() is not None:
+            raise RuntimeError(f"Emulator exited. See {log}\n" + log.read_text(errors="replace")[-1500:])
+        time.sleep(3)
+        if ready():
+            shell("wm", "dismiss-keyguard")
+            print(f"{SERIAL} ready")
+            return
+    raise RuntimeError(f"Boot timed out. Check {log} and retry ./phone start.")
+
+
+def screenshot(path):
+    data = adb("exec-out", "screencap", "-p")
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
+        raise RuntimeError("Incomplete screenshot. Check the device and retry.")
+    target = Path(path).expanduser().absolute()
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
+        f.write(data)
+    try:
+        os.replace(f.name, target)
+    finally:
+        Path(f.name).unlink(missing_ok=True)
+    print(target)
+
+
+def ui():
+    path = "/data/local/tmp/agent-phone.xml"
+    shell("rm", "-f", path)
+    shell("uiautomator", "dump", path)
+    try:
+        root = ET.fromstring(adb("exec-out", "cat", path))
+    finally:
+        shell("rm", "-f", path)
+    for node in root.iter("node"):
+        label = node.get("text") or node.get("content-desc") or node.get("resource-id")
+        if label and node.get("password") != "true":
+            print(node.get("bounds"), repr(label))
+
+
+def parse():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("doctor", "stop", "ui", "home", "back", "enter", "settings"):
+        sub.add_parser(name)
+    boot = sub.add_parser("start")
+    boot.add_argument("--headless", action="store_true", help="Skip the desktop window")
+    boot.add_argument("--timeout", type=int, default=300 if accelerated() else 1200)
+    sub.add_parser("shot").add_argument("path", nargs="?", default="phone.png")
+    sub.add_parser("install").add_argument("apk", type=Path)
+    sub.add_parser("open").add_argument("package")
+    sub.add_parser("type").add_argument("text")
+    sub.add_parser("run").add_argument("goal")
+    for name, count in (("tap", 2), ("swipe", 4)):
+        sub.add_parser(name).add_argument("pixels", nargs=count, type=int)
+    return parser.parse_args()
+
+
+def main():
+    os.umask(0o077)
+    os.environ.update(ANDROID_HOME=str(SDK), ANDROID_SDK_ROOT=str(SDK),
+                      ANDROID_AVD_HOME=str(ROOT / "avd"), ANDROID_SERIAL=SERIAL,
+                      PATH=f"{SDK}/platform-tools:{os.environ['PATH']}")
+    args = parse()
+    cmd = args.command
+    if cmd == "doctor":
+        return doctor()
+    if cmd == "start":
+        return start(args)
+    if cmd == "stop":
+        if EXTERNAL:
+            raise RuntimeError("Stop external devices yourself.")
+        if managed():
+            print(adb("emu", "kill").decode().strip())
+        return
+    if not ready():
+        raise RuntimeError(f"{SERIAL} unavailable. Run ./phone start or check MOBILE_SERIAL.")
+    if cmd == "shot":
+        screenshot(args.path)
+    elif cmd == "ui":
+        ui()
+    elif cmd == "install":
+        if not args.apk.is_file() or args.apk.suffix.lower() != ".apk":
+            raise ValueError("Provide a local .apk file.")
+        print(adb("install", "-r", str(args.apk.resolve()), timeout=180).decode().strip())
+    elif cmd == "open":
+        if not re.fullmatch(r"[A-Za-z][\w.]*", args.package, re.ASCII):
+            raise ValueError("Expected Android package name.")
+        print(shell("monkey", "-p", args.package, "-c", "android.intent.category.LAUNCHER", "1"))
+    elif cmd == "settings":
+        print(shell("am", "start", "-W", "-a", "android.settings.SETTINGS"))
+    elif cmd in ("tap", "swipe"):
+        shell("input", cmd, *args.pixels)
+    elif cmd in ("home", "back", "enter"):
+        shell("input", "keyevent", "KEYCODE_" + cmd.upper())
+    elif cmd == "type":
+        if not args.text.isascii() or not args.text.isprintable() or "%s" in args.text:
+            raise ValueError("adb input supports printable ASCII here, excluding literal %s.")
+        shell("input", "text", args.text.replace(" ", "%s"))
+    elif cmd == "run":
+        if not ARTEMIS.exists():
+            raise RuntimeError("Install Artemis with ./setup.sh --artemis first.")
+        result = sp.run([ARTEMIS, "run", "--standalone", "--profile", "flash",
+                         "--device-serial", SERIAL, "--", args.goal], cwd=ROOT / "artemis")
+        screenshot("phone.png")
+        return result.returncode
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, sp.SubprocessError, ET.ParseError) as exc:
+        sys.exit(f"phone: {exc}")
