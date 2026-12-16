@@ -2,7 +2,6 @@
 """One Android phone for a shell-capable agent."""
 import argparse
 import os
-from pathlib import Path
 import platform
 import re
 import secrets
@@ -13,6 +12,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = Path(os.getenv("MOBILE_HOME", "~/.local/share/agent-has-mobile")).expanduser().resolve()
 SDK = Path(os.getenv("MOBILE_SDK", ROOT / "sdk")).resolve()
@@ -30,7 +30,7 @@ if not ADB.exists():
 
 
 def adb(*args, timeout=30, check=True):
-    result = sp.run([ADB, "-s", SERIAL, *args], capture_output=True, timeout=timeout)
+    result = sp.run([ADB, "-s", SERIAL, *args], check=False, capture_output=True, timeout=timeout)
     if check and result.returncode:
         raise RuntimeError((result.stderr or result.stdout).decode(errors="replace").strip())
     return result.stdout
@@ -207,12 +207,16 @@ def main():
     elif cmd == "install":
         if not args.apk.is_file() or args.apk.suffix.lower() != ".apk":
             raise ValueError("Provide a local .apk file.")
-        print(adb("install", "-r", str(args.apk.resolve()), timeout=180).decode().strip())
+        print(adb("install", "--no-incremental", "-r", str(args.apk.resolve()), timeout=180).decode().strip())
     elif cmd == "open":
         if not re.fullmatch(r"[A-Za-z][\w.]*", args.package, re.ASCII):
             raise ValueError("Expected Android package name.")
-        status = shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
-                       "-c", "android.intent.category.LAUNCHER", "-p", args.package)
+        launcher = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+        activity = shell("cmd", "package", "resolve-activity", "--brief", *launcher, args.package)
+        component = activity.splitlines()[-1] if activity else ""
+        if not component.startswith(args.package + "/"):
+            raise RuntimeError(f"No launcher activity for {args.package}. {activity}")
+        status = shell("am", "start", "-W", *launcher, "-n", component)
         if "Status: ok" not in status:
             raise RuntimeError(f"Could not launch {args.package}. {status}")
         print(status)
@@ -236,7 +240,7 @@ def main():
         result = sp.run(["timeout", "-k", "15", str(args.timeout), ARTEMIS, "run",
                          "--standalone", "--without-video-recording-tools",
                          "--profile", "flash", "--device-serial", SERIAL,
-                         "--", args.goal], cwd=ROOT / "artemis")
+                         "--", args.goal], check=False, cwd=ROOT / "artemis")
         screenshot("phone.png")
         if result.returncode == 124:
             raise RuntimeError("Artemis timed out. Check phone.png before retrying.")

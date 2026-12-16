@@ -1,9 +1,9 @@
 """Replace only Gemini's HTTP replies. Artemis must operate the real emulator."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 import subprocess
 import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 GOAL = "안드로이드 설정 앱을 열어 줘"
 calls = []
