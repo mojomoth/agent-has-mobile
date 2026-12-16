@@ -13,11 +13,20 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
     echo 'Local emulator setup requires x86_64 Linux. Use MOBILE_SERIAL with an existing adb device elsewhere.' >&2
     exit 1
 fi
+retry_download() {
+    local delay
+    for delay in 5 20; do
+        "$@" && return 0
+        echo "Download failed. Retrying in ${delay}s..." >&2
+        sleep "$delay"
+    done
+    "$@"
+}
 if $deps; then
     sudo_cmd=()
     if (( EUID != 0 )); then sudo_cmd=(sudo); fi
-    "${sudo_cmd[@]}" apt-get update
-    "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    retry_download "${sudo_cmd[@]}" apt-get update
+    "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
         ca-certificates curl unzip git python3 python3-venv openjdk-17-jre-headless \
         xvfb xauth libgl1 libx11-xcb1 libdbus-1-3 libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 \
         libxrandr2 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
@@ -42,7 +51,10 @@ name="agent_phone_${MOBILE_API:-34}"
 sdkmanager() { "$bin/sdkmanager" --sdk_root="$ANDROID_HOME" "$@"; }
 if $accept; then
     echo "Installing Android emulator, platform-tools and $image"
-    (yes 2>/dev/null || true) | sdkmanager platform-tools emulator "$image" | tr '\r' '\n' | sed '/^\[/d'
+    install_packages() {
+        (yes 2>/dev/null || true) | sdkmanager platform-tools emulator "$image"
+    }
+    retry_download install_packages | tr '\r' '\n' | sed '/^\[/d'
 else
     sdkmanager platform-tools emulator "$image"
 fi
